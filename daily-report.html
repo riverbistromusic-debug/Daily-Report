@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Daily Report">
+<meta name="theme-color" content="#1a1a2e">
+<title>Daily Report</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700&display=swap');
+
+  :root {
+    --bg: #0f0f1a;
+    --surface: #1a1a2e;
+    --card: #16213e;
+    --accent: #e94560;
+    --accent2: #0f3460;
+    --gold: #f5a623;
+    --text: #e8e8f0;
+    --muted: #7a7a9a;
+    --border: rgba(255,255,255,0.08);
+    --green: #00d4aa;
+    --radius: 12px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Syne', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding-bottom: 100px;
+  }
+
+  /* HEADER */
+  .header {
+    background: linear-gradient(135deg, var(--surface), var(--accent2));
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    backdrop-filter: blur(10px);
+  }
+  .header-top { display: flex; justify-content: space-between; align-items: center; }
+  .logo { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }
+  .logo span { color: var(--accent); }
+  .report-num { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); background: rgba(255,255,255,0.05); padding: 4px 10px; border-radius: 20px; border: 1px solid var(--border); }
+  .date-row { margin-top: 10px; display: flex; gap: 12px; }
+  .date-row input { background: rgba(255,255,255,0.06); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 8px; font-family: 'DM Mono', monospace; font-size: 13px; flex: 1; outline: none; }
+  .date-row input:focus { border-color: var(--accent); }
+
+  /* SECTIONS */
+  .section { margin: 16px; }
+  .section-label {
+    font-size: 10px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 10px; display: flex; align-items: center; gap: 8px;
+  }
+  .section-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  /* CARDS */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  /* FIELD ROWS */
+  .field-row {
+    display: flex; align-items: center; padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    gap: 10px;
+  }
+  .field-row:last-child { border-bottom: none; }
+  .field-label { font-size: 13px; color: var(--muted); flex: 1; white-space: nowrap; }
+  .field-input {
+    background: transparent; border: none; color: var(--text);
+    font-family: 'DM Mono', monospace; font-size: 14px;
+    text-align: right; width: 140px; outline: none;
+    padding: 2px 4px; border-radius: 4px;
+  }
+  .field-input:focus { background: rgba(233,69,96,0.1); }
+  .field-input::placeholder { color: rgba(255,255,255,0.15); }
+  .field-input[type="text"] { width: 160px; }
+  .currency-prefix { font-family: 'DM Mono', monospace; font-size: 13px; color: var(--muted); }
+
+  /* TOTAL ROW */
+  .total-row {
+    display: flex; align-items: center; padding: 12px 14px;
+    background: linear-gradient(135deg, rgba(233,69,96,0.15), rgba(15,52,96,0.2));
+    border-top: 1px solid rgba(233,69,96,0.3);
+  }
+  .total-label { font-size: 14px; font-weight: 600; flex: 1; }
+  .total-value {
+    font-family: 'DM Mono', monospace; font-size: 18px; font-weight: 500;
+    color: var(--green); letter-spacing: 0.5px;
+  }
+
+  /* CURRENCY GRID */
+  .currency-grid { display: grid; grid-template-columns: 1fr 1fr; }
+  .currency-cell {
+    padding: 9px 12px; border-bottom: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+  }
+  .currency-cell:nth-child(even) { border-right: none; }
+  .currency-cell:nth-last-child(-n+2) { border-bottom: none; }
+  .currency-name { font-size: 11px; color: var(--muted); margin-bottom: 3px; letter-spacing: 0.5px; }
+  .currency-input {
+    background: transparent; border: none; color: var(--text);
+    font-family: 'DM Mono', monospace; font-size: 14px;
+    width: 100%; outline: none; padding: 2px 0;
+  }
+  .currency-input:focus { color: var(--accent); }
+  .currency-input::placeholder { color: rgba(255,255,255,0.12); }
+  .riels-note { font-size: 9px; color: var(--gold); }
+
+  /* REFUND TABLE */
+  .refund-table { width: 100%; overflow-x: auto; }
+  .refund-table table { width: 100%; border-collapse: collapse; min-width: 500px; }
+  .refund-table th {
+    font-size: 10px; letter-spacing: 1px; color: var(--muted);
+    padding: 8px 8px; text-align: left; border-bottom: 1px solid var(--border);
+    background: rgba(255,255,255,0.02);
+  }
+  .refund-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  .refund-table tr:last-child td { border-bottom: none; }
+  .refund-input {
+    background: transparent; border: none; color: var(--text);
+    font-family: 'DM Mono', monospace; font-size: 12px; width: 100%; outline: none;
+  }
+  .refund-input::placeholder { color: rgba(255,255,255,0.12); }
+  .refund-total-row td { background: rgba(255,255,255,0.04); font-weight: 600; font-family: 'DM Mono', monospace; font-size: 13px; color: var(--green); }
+
+  /* SALES GRID */
+  .sales-grid { display: grid; grid-template-columns: 1fr 1fr; }
+  .sales-cell {
+    padding: 10px 14px; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border);
+  }
+  .sales-cell:nth-child(even) { border-right: none; }
+  .sales-cell:nth-last-child(-n+2) { border-bottom: none; }
+  .sales-name { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+  .sales-input {
+    background: transparent; border: none; color: var(--text);
+    font-family: 'DM Mono', monospace; font-size: 14px; width: 100%; outline: none;
+  }
+  .sales-input::placeholder { color: rgba(255,255,255,0.12); }
+
+  /* BOTTOM ACTIONS */
+  .bottom-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 12px 16px;
+    display: flex; gap: 10px;
+    z-index: 200;
+  }
+  .btn {
+    flex: 1; padding: 13px 10px; border-radius: 10px; border: none;
+    font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 600;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px;
+    letter-spacing: 0.3px; transition: transform 0.1s, opacity 0.1s;
+  }
+  .btn:active { transform: scale(0.97); opacity: 0.85; }
+  .btn-excel { background: var(--green); color: #0a2a1f; }
+  .btn-sheets { background: var(--gold); color: #2a1a00; }
+  .btn-reset { background: rgba(233,69,96,0.15); color: var(--accent); border: 1px solid rgba(233,69,96,0.3); flex: 0; padding: 13px 16px; }
+  .btn svg { width: 16px; height: 16px; }
+
+  /* NOTES */
+  .notes-area {
+    background: transparent; border: none; color: var(--text);
+    font-family: 'Syne', sans-serif; font-size: 13px;
+    width: 100%; padding: 12px 14px; resize: none; outline: none;
+    min-height: 60px;
+  }
+  .notes-area::placeholder { color: var(--muted); }
+
+  /* TOAST */
+  .toast {
+    position: fixed; top: 80px; left: 50%; transform: translateX(-50%) translateY(-20px);
+    background: var(--green); color: #0a2a1f;
+    padding: 10px 20px; border-radius: 20px; font-size: 13px; font-weight: 600;
+    opacity: 0; transition: all 0.3s; z-index: 999; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* SHEETS MODAL */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.7); z-index: 500; align-items: flex-end; justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--surface); border-radius: 20px 20px 0 0;
+    padding: 24px 20px 40px; width: 100%; max-width: 500px;
+    border: 1px solid var(--border); border-bottom: none;
+    animation: slideUp 0.3s ease;
+  }
+  @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  .modal-title { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+  .modal-sub { font-size: 13px; color: var(--muted); margin-bottom: 20px; line-height: 1.5; }
+  .modal-input {
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+    color: var(--text); padding: 12px 14px; border-radius: 10px;
+    font-family: 'DM Mono', monospace; font-size: 13px; width: 100%; outline: none;
+    margin-bottom: 12px;
+  }
+  .modal-input:focus { border-color: var(--gold); }
+  .modal-hint { font-size: 11px; color: var(--muted); margin-bottom: 16px; line-height: 1.6; }
+  .modal-hint a { color: var(--gold); text-decoration: none; }
+  .modal-actions { display: flex; gap: 10px; }
+  .btn-modal-confirm { flex: 1; padding: 12px; background: var(--gold); color: #2a1a00; border: none; border-radius: 10px; font-family: 'Syne', sans-serif; font-weight: 600; font-size: 14px; cursor: pointer; }
+  .btn-modal-cancel { padding: 12px 18px; background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 10px; font-family: 'Syne', sans-serif; font-weight: 600; font-size: 14px; cursor: pointer; }
+
+  /* INSTALL BANNER */
+  .install-banner {
+    margin: 12px 16px 0; padding: 12px 14px;
+    background: linear-gradient(135deg, rgba(245,166,35,0.15), rgba(245,166,35,0.05));
+    border: 1px solid rgba(245,166,35,0.3); border-radius: 10px;
+    display: none; align-items: center; gap: 10px;
+  }
+  .install-banner.show { display: flex; }
+  .install-banner span { flex: 1; font-size: 12px; color: var(--gold); line-height: 1.4; }
+  .btn-install { background: var(--gold); color: #2a1a00; border: none; padding: 8px 14px; border-radius: 7px; font-family: 'Syne', sans-serif; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
+  input[type="number"] { -moz-appearance: textfield; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <div class="logo">Daily<span>Report</span></div>
+    <div class="report-num">N° <span id="report-num">000001</span></div>
+  </div>
+  <div class="date-row">
+    <input type="text" id="staff-name" placeholder="Nom du staff..." style="width:auto;flex:1;">
+    <input type="date" id="report-date">
+  </div>
+</div>
+
+<div class="install-banner" id="install-banner">
+  <span>📲 Installe cette app sur ton téléphone pour un accès rapide !</span>
+  <button class="btn-install" id="btn-install">Installer</button>
+</div>
+
+<!-- INCOME / REFUND / DSPEND -->
+<div class="section">
+  <div class="section-label">Résumé financier</div>
+  <div class="card">
+    <div class="field-row">
+      <div class="field-label">Income</div>
+      <span class="currency-prefix">$</span>
+      <input class="field-input" type="number" id="income" placeholder="0.00" step="0.01" oninput="calcTop()">
+    </div>
+    <div class="field-row">
+      <div class="field-label">*** REFUND ***</div>
+      <span class="currency-prefix">$</span>
+      <input class="field-input" type="number" id="refund_top" placeholder="0.00" step="0.01" oninput="calcTop()">
+    </div>
+    <div class="field-row">
+      <div class="field-label">D-Spend Bills</div>
+      <span class="currency-prefix">$</span>
+      <input class="field-input" type="number" id="dspend" placeholder="0.00" step="0.01" oninput="calcTop()">
+    </div>
+    <div class="total-row">
+      <div class="total-label">G-Total</div>
+      <div class="total-value" id="gtotal_top">$ 0.00</div>
+    </div>
+  </div>
+</div>
+
+<!-- CURRENCIES -->
+<div class="section">
+  <div class="section-label">Devises</div>
+  <div class="card">
+    <div class="currency-grid">
+      <div class="currency-cell">
+        <div class="currency-name">QR ($)</div>
+        <input class="currency-input" type="number" id="qr" placeholder="0.00" step="0.01" oninput="calcBottom()">
+      </div>
+      <div class="currency-cell">
+        <div class="currency-name">VISA ($)</div>
+        <input class="currency-input" type="number" id="visa" placeholder="0.00" step="0.01" oninput="calcBottom()">
+      </div>
+      <div class="currency-cell">
+        <div class="currency-name">ABA 1 ($)</div>
+        <input class="currency-input" type="number" id="aba1" placeholder="0.00" step="0.01" oninput="calcBottom()">
+      </div>
+      <div class="currency-cell">
+        <div class="currency-name">ABA 2 ($)</div>
+        <input class="currency-input" type="number" id="aba2" placeholder="0.00" step="0.01" oninput="calcBottom()">
+      </div>
+      <div class="currency-cell">
+        <div class="currency-name">CANADIAN 1 ($)</div>
+        <input class="currency-input" type="number" id="can1" placeholder="0.00" step="0.01" oninput="calcBottom()">
+      </div>
+      <div class="currency-cell">
+        <div class="currency-name">CANADIAN 2 ($)</div>
+        <input class="currency-input" type="number" id="can2" placeholder="0.00" step="0.01" oninput="calcBottom()">
+      </div>
+      <div class="currency-cell" style="grid-column: 1 / -1; border-right: none;">
+        <div class="currency-name">RIELS (៛) <span class="riels-note">÷ 4000 = $</span></div>
+        <input class="currency-input" type="number" id="riels" placeholder="0" step="1" oninput="calcBottom()">
+      </div>
+      <div class="currency-cell">
+        <div class="currency-name">DOLLARS ($)</div>
+        <input class="currency-input" type="number" id="dollars" placeholder="0.00" step="0.01" oninput="calcBottom()">
+      </div>
+      <div class="currency-cell" style="display:flex; align-items:center; background: rgba(0,212,170,0.05);">
+        <div style="font-size:11px; color:var(--muted); flex:1; font-weight:600;">RIELS en $</div>
+        <div style="font-family:'DM Mono',monospace; font-size:13px; color:var(--gold);" id="riels_converted">$ 0.00</div>
+      </div>
+    </div>
+    <div class="total-row">
+      <div class="total-label">G-Total Devises</div>
+      <div class="total-value" id="gtotal_bottom">$ 0.00</div>
+    </div>
+  </div>
+</div>
+
+<!-- REFUND DETAIL -->
+<div class="section">
+  <div class="section-label">Détail Refunds</div>
+  <div class="card refund-table">
+    <table>
+      <thead>
+        <tr>
+          <th>T.m</th><th>Whose</th><th>Bill No</th><th>Amount $</th><th>Code</th><th>C/B</th><th>P/N</th><th>Why</th>
+        </tr>
+      </thead>
+      <tbody id="refund-body">
+      </tbody>
+      <tfoot>
+        <tr class="refund-total-row">
+          <td colspan="3" style="text-align:right; padding-right:12px; color:var(--muted); font-family:'Syne',sans-serif; font-size:12px; font-weight:600;">TOTAL</td>
+          <td id="refund_total">$ 0.00</td>
+          <td colspan="4"></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+
+<!-- VENTES -->
+<div class="section">
+  <div class="section-label">Ventes par catégorie</div>
+  <div class="card">
+    <div class="sales-grid">
+      <div class="sales-cell">
+        <div class="sales-name">Angkor Draft</div>
+        <input class="sales-input" type="number" id="angkor" placeholder="0" step="1" oninput="calcSales()">
+      </div>
+      <div class="sales-cell">
+        <div class="sales-name">Cocktail / Mixrs</div>
+        <input class="sales-input" type="number" id="cocktail" placeholder="0" step="1" oninput="calcSales()">
+      </div>
+      <div class="sales-cell">
+        <div class="sales-name">Food</div>
+        <input class="sales-input" type="number" id="food" placeholder="0" step="1" oninput="calcSales()">
+      </div>
+      <div class="sales-cell">
+        <div class="sales-name">Desserts</div>
+        <input class="sales-input" type="number" id="desserts" placeholder="0" step="1" oninput="calcSales()">
+      </div>
+      <div class="sales-cell" style="grid-column: 1 / -1; border-right:none;">
+        <div class="sales-name">Spend Up Bills</div>
+        <input class="sales-input" type="number" id="spendupbill" placeholder="0" step="1" oninput="calcSales()">
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- NOTES -->
+<div class="section">
+  <div class="section-label">Notes</div>
+  <div class="card">
+    <textarea class="notes-area" id="notes" placeholder="Remarques, informations supplémentaires..."></textarea>
+  </div>
+</div>
+
+<!-- BOTTOM BAR -->
+<div class="bottom-bar">
+  <button class="btn btn-reset" onclick="resetForm()" title="Réinitialiser">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+  </button>
+  <button class="btn btn-excel" onclick="exportExcel()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+    Export Excel
+  </button>
+  <button class="btn btn-sheets" onclick="openSheetsModal()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M9 4v16M4 9h16M4 14h16"/></svg>
+    Google Sheets
+  </button>
+</div>
+
+<!-- MODAL GOOGLE SHEETS -->
+<div class="modal-overlay" id="modal-sheets">
+  <div class="modal">
+    <div class="modal-title">📊 Envoyer vers Google Sheets</div>
+    <div class="modal-sub">Entre l'URL de ton Google Sheets (Apps Script Web App) pour envoyer les données.</div>
+    <input class="modal-input" type="url" id="sheets-url" placeholder="https://script.google.com/macros/s/..." autocomplete="off">
+    <div class="modal-hint">
+      <b style="color:var(--text);">Comment configurer :</b><br>
+      1. Ouvre <a href="https://sheets.google.com" target="_blank">Google Sheets</a> → Extensions → Apps Script<br>
+      2. Colle le code ci-dessous, déploie en "Web App" (accès : Tout le monde)<br>
+      3. Copie l'URL générée ici<br><br>
+      <b style="color:var(--gold);">Code Apps Script :</b><br>
+      <code style="font-size:10px; color:var(--muted); display:block; margin-top:4px; line-height:1.6;">
+function doPost(e){<br>
+&nbsp;&nbsp;var s=SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();<br>
+&nbsp;&nbsp;var d=JSON.parse(e.postData.contents);<br>
+&nbsp;&nbsp;if(s.getLastRow()===0) s.appendRow(Object.keys(d));<br>
+&nbsp;&nbsp;s.appendRow(Object.values(d));<br>
+&nbsp;&nbsp;return ContentService.createTextOutput("OK");<br>
+}
+      </code>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-modal-cancel" onclick="closeModal()">Annuler</button>
+      <button class="btn-modal-confirm" onclick="sendToSheets()">Envoyer ↗</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// Init date & report number
+const today = new Date().toISOString().split('T')[0];
+document.getElementById('report-date').value = today;
+
+let reportNum = parseInt(localStorage.getItem('dr_report_num') || '1');
+document.getElementById('report-num').textContent = String(reportNum).padStart(6, '0');
+
+// Build refund rows
+const tbody = document.getElementById('refund-body');
+for (let i = 0; i < 4; i++) {
+  const tr = document.createElement('tr');
+  ['tm','whose','billno','amount','code','cb','pn','why'].forEach((f, idx) => {
+    const td = document.createElement('td');
+    const inp = document.createElement('input');
+    inp.className = 'refund-input';
+    inp.placeholder = f === 'amount' ? '0.00' : '...';
+    inp.type = f === 'amount' ? 'number' : 'text';
+    inp.step = '0.01';
+    inp.dataset.field = f;
+    inp.dataset.row = i;
+    if (f === 'amount') inp.addEventListener('input', calcRefund);
+    td.appendChild(inp);
+    tr.appendChild(td);
+  });
+  tbody.appendChild(tr);
+}
+
+function v(id) { return parseFloat(document.getElementById(id).value) || 0; }
+function fmt(n) { return '$ ' + n.toFixed(2); }
+
+function calcTop() {
+  const g = v('income') - v('refund_top') - v('dspend');
+  document.getElementById('gtotal_top').textContent = fmt(g);
+}
+
+function calcBottom() {
+  const rielsInDollars = v('riels') / 4000;
+  document.getElementById('riels_converted').textContent = '$ ' + rielsInDollars.toFixed(2);
+  const g = v('qr') + v('visa') + v('aba1') + v('aba2') + v('can1') + v('can2') + rielsInDollars + v('dollars');
+  document.getElementById('gtotal_bottom').textContent = fmt(g);
+}
+
+function calcRefund() {
+  let total = 0;
+  document.querySelectorAll('input[data-field="amount"]').forEach(i => total += parseFloat(i.value) || 0);
+  document.getElementById('refund_total').textContent = '$ ' + total.toFixed(2);
+}
+
+function calcSales() {}
+
+// Collect all data
+function collectData() {
+  const refunds = [];
+  for (let i = 0; i < 4; i++) {
+    const row = {};
+    document.querySelectorAll(`input[data-row="${i}"]`).forEach(inp => { row[inp.dataset.field] = inp.value; });
+    refunds.push(row);
+  }
+  return {
+    report_num: document.getElementById('report-num').textContent,
+    date: document.getElementById('report-date').value,
+    staff: document.getElementById('staff-name').value,
+    income: v('income'),
+    refund_top: v('refund_top'),
+    dspend: v('dspend'),
+    gtotal_top: (v('income') - v('refund_top') - v('dspend')),
+    qr: v('qr'), visa: v('visa'), aba1: v('aba1'), aba2: v('aba2'),
+    can1: v('can1'), can2: v('can2'),
+    riels: v('riels'), riels_usd: (v('riels') / 4000),
+    dollars: v('dollars'),
+    gtotal_currencies: v('qr') + v('visa') + v('aba1') + v('aba2') + v('can1') + v('can2') + (v('riels') / 4000) + v('dollars'),
+    angkor: v('angkor'), cocktail: v('cocktail'), food: v('food'),
+    desserts: v('desserts'), spendupbill: v('spendupbill'),
+    notes: document.getElementById('notes').value,
+    refunds: refunds
+  };
+}
+
+// EXPORT EXCEL
+function exportExcel() {
+  const d = collectData();
+  const wb = XLSX.utils.book_new();
+
+  // Main sheet
+  const mainData = [
+    ['DAILY REPORT', '', '', ''],
+    ['N°', d.report_num, 'Date', d.date],
+    ['Staff', d.staff, '', ''],
+    ['', '', '', ''],
+    ['=== RÉSUMÉ FINANCIER ===', '', '', ''],
+    ['Income', d.income, '', ''],
+    ['REFUND', d.refund_top, '', ''],
+    ['D-Spend Bills', d.dspend, '', ''],
+    ['G-TOTAL', d.gtotal_top, '', ''],
+    ['', '', '', ''],
+    ['=== DEVISES ===', '', '', ''],
+    ['QR', d.qr, '', ''],
+    ['VISA', d.visa, '', ''],
+    ['ABA 1', d.aba1, '', ''],
+    ['ABA 2', d.aba2, '', ''],
+    ['CANADIAN 1', d.can1, '', ''],
+    ['CANADIAN 2', d.can2, '', ''],
+    ['RIELS (÷4000)', d.riels, 'en $', d.riels_usd],
+    ['DOLLARS', d.dollars, '', ''],
+    ['G-TOTAL DEVISES', d.gtotal_currencies, '', ''],
+    ['', '', '', ''],
+    ['=== VENTES ===', '', '', ''],
+    ['Angkor Draft', d.angkor, '', ''],
+    ['Cocktail/Mixrs', d.cocktail, '', ''],
+    ['Food', d.food, '', ''],
+    ['Desserts', d.desserts, '', ''],
+    ['Spend Up Bill', d.spendupbill, '', ''],
+    ['', '', '', ''],
+    ['Notes', d.notes, '', ''],
+  ];
+
+  const ws = XLSX.utils.aoa_to_sheet(mainData);
+  ws['!cols'] = [{wch:20},{wch:15},{wch:15},{wch:15}];
+  XLSX.utils.book_append_sheet(wb, ws, 'Daily Report');
+
+  // Refunds sheet
+  const refundRows = [['T.m','Whose','Bill No','Amount $','Code','C/B','P/N','Why']];
+  d.refunds.forEach(r => refundRows.push([r.tm, r.whose, r.billno, r.amount, r.code, r.cb, r.pn, r.why]));
+  const ws2 = XLSX.utils.aoa_to_sheet(refundRows);
+  ws2['!cols'] = [{wch:8},{wch:12},{wch:10},{wch:10},{wch:8},{wch:6},{wch:6},{wch:20}];
+  XLSX.utils.book_append_sheet(wb, ws2, 'Refunds');
+
+  const fname = `DailyReport_${d.report_num}_${d.date}.xlsx`;
+  XLSX.writeFile(wb, fname);
+
+  // Increment report number
+  reportNum++;
+  localStorage.setItem('dr_report_num', reportNum);
+  document.getElementById('report-num').textContent = String(reportNum).padStart(6, '0');
+
+  showToast('✅ Fichier Excel exporté !');
+}
+
+// GOOGLE SHEETS MODAL
+function openSheetsModal() {
+  const saved = localStorage.getItem('dr_sheets_url');
+  if (saved) document.getElementById('sheets-url').value = saved;
+  document.getElementById('modal-sheets').classList.add('open');
+}
+function closeModal() {
+  document.getElementById('modal-sheets').classList.remove('open');
+}
+
+async function sendToSheets() {
+  const url = document.getElementById('sheets-url').value.trim();
+  if (!url) { showToast('⚠️ Entre l\'URL Apps Script !'); return; }
+  localStorage.setItem('dr_sheets_url', url);
+
+  const d = collectData();
+  const flat = {
+    'N°': d.report_num, 'Date': d.date, 'Staff': d.staff,
+    'Income': d.income, 'Refund': d.refund_top, 'D-Spend': d.dspend, 'G-Total': d.gtotal_top,
+    'QR': d.qr, 'VISA': d.visa, 'ABA1': d.aba1, 'ABA2': d.aba2,
+    'Canadian1': d.can1, 'Canadian2': d.can2,
+    'Riels': d.riels, 'Riels_USD': d.riels_usd, 'Dollars': d.dollars,
+    'GTotal_Devises': d.gtotal_currencies,
+    'Angkor': d.angkor, 'Cocktail': d.cocktail, 'Food': d.food,
+    'Desserts': d.desserts, 'SpendUpBill': d.spendupbill, 'Notes': d.notes
+  };
+
+  try {
+    showToast('⏳ Envoi en cours...');
+    await fetch(url, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(flat)
+    });
+    closeModal();
+    reportNum++;
+    localStorage.setItem('dr_report_num', reportNum);
+    document.getElementById('report-num').textContent = String(reportNum).padStart(6, '0');
+    showToast('✅ Données envoyées vers Google Sheets !');
+  } catch(e) {
+    showToast('❌ Erreur d\'envoi. Vérifie l\'URL.');
+  }
+}
+
+function resetForm() {
+  if (!confirm('Réinitialiser le formulaire ?')) return;
+  document.querySelectorAll('input[type="number"], input[type="text"], textarea').forEach(i => {
+    if (i.id !== 'report-date' && i.id !== 'staff-name') i.value = '';
+  });
+  calcTop(); calcBottom(); calcRefund();
+  showToast('🔄 Formulaire réinitialisé');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// PWA Install
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('install-banner').classList.add('show');
+});
+document.getElementById('btn-install').addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  document.getElementById('install-banner').classList.remove('show');
+});
+</script>
+
+</body>
+</html>
